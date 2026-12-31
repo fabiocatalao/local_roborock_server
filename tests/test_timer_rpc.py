@@ -570,6 +570,32 @@ def test_a_timer_the_robot_listed_in_its_summary_is_edited_by_the_robot(ctx):
     assert all(str(j["id"]) != "legacy-1" for j in schedule_store.list_jobs(ctx, DUID))
 
 
+def test_every_session_of_a_vacuum_gets_the_merged_summary(ctx):
+    interceptor = timer_rpc.TimerRpcInterceptor(ctx)
+    bridge = _bridge_with_fallback(ctx, interceptor)
+    device = DeviceTopicKey(did="robot-did", mqtt_usr="robot-user")
+    bridge._remember_device_seen(device)
+    sessions = [CloudTopicKey(rriot_u=name, mqtt_username=name, duid=DUID) for name in ("ha", "app")]
+    sent = []
+
+    class Client:
+        async def publish(self, topic, payload, **kwargs):
+            sent.append((topic, payload))
+
+    async def exercise():
+        for session, method in zip(sessions, ("get_status", "get_timer_summary")):
+            request = SimpleNamespace(payload=_encode_request(method, [], request_id=90), qos=0, retain=False)
+            await bridge._handle_cloud_message(Client(), request, session, session.topic_in)
+        sent.clear()
+        reply = SimpleNamespace(payload=_encode_robot_reply(90, []), qos=0, retain=False)
+        await bridge._handle_device_message(Client(), reply, device, device.topic_in)
+
+    asyncio.run(exercise())
+    assert {topic: _decode_reply(payload).data for topic, payload in sent} == {
+        session.topic_out: ["3549431", "3549434", "3878757"] for session in sessions
+    }
+
+
 def _bridge_with_fallback(ctx, interceptor):
     return MqttTopicBridge(
         host="127.0.0.1", port=1883, logger=logging.getLogger("test.timer_fallback"),
