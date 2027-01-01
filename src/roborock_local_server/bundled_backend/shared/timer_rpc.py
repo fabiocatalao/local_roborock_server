@@ -113,7 +113,7 @@ def _detail_ids(params: Any) -> set[str]:
 
 
 def _detail_entry(entry: list[Any]) -> list[Any]:
-    """A get_timer entry with the two settings a robot's get_timer_detail also carries but the store does not keep."""
+    """A get_timer entry, with defaults for two settings a robot's get_timer_detail always carries but a job may lack."""
     job_id, status, (cron, (action, settings)) = entry
     defaults = {"seq_type": 0, "map_index": -1 if settings.get("segments", "0") == "0" else 0}
     return [job_id, status, [cron, [action, {**defaults, **settings}]]]

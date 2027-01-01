@@ -29,6 +29,9 @@ JOB_SETTING_KEYS = (
     "mop_template_id",
     "segments",
     "clean_mop",
+    "seq_type",
+    "map_index",
+    "clean_order_mode",
 )
 _INT_SETTING_KEYS = frozenset(JOB_SETTING_KEYS) - {"segments"}
 
@@ -155,6 +158,7 @@ def merge_job_settings(param: dict[str, Any] | None, settings: dict[str, Any]) -
         params = copy.deepcopy(DEFAULT_JOB_PARAM["params"])
         merged["params"] = params
     entry = params[0]
+    rooms_before = entry.get("segments")
     for key, value in settings.items():
         if key not in JOB_SETTING_KEYS:
             raise SettingsError(f"unknown schedule setting {key!r}")
@@ -162,6 +166,9 @@ def merge_job_settings(param: dict[str, Any] | None, settings: dict[str, Any]) -
             entry.pop(key, None)
         else:
             entry[key] = _normalize_setting(key, value)
+    if "map_index" not in settings and entry.get("segments") != rooms_before:
+        # The stored map belongs to the rooms it was saved with.
+        entry.pop("map_index", None)
     return merged
 
 

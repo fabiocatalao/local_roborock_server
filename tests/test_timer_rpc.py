@@ -15,6 +15,8 @@ from roborock_local_server.bundled_backend.mqtt_broker_server.topic_bridge impor
     MqttTopicBridge,
 )
 from shared import schedule_store, timer_rpc
+from shared.routine_runner import commands_for_step
+from shared.schedule_runner import steps_for_job
 
 DUID = "duid-test-1"
 LOCALKEY = "testkey000000000"
@@ -488,8 +490,8 @@ def test_a_schedule_saved_by_the_saros_20_app_is_listed_by_summary_and_detail(ct
     _remove_all_jobs(ctx)
     interceptor = timer_rpc.TimerRpcInterceptor(ctx)
     settings = {
-        "fan_power": 102, "segments": "2,1", "repeat": 1, "clean_order_mode": 0,
-        "water_box_mode": 235, "map_index": 0, "mop_mode": 300, "seq_type": 0,
+        "fan_power": 102, "segments": "2,1", "repeat": 1, "clean_order_mode": 1,
+        "water_box_mode": 235, "map_index": 1, "mop_mode": 300, "seq_type": 1,
     }
     timer_id, cron = "1797238412305", "9 22 * * 0,2,4,6"
     params = {"data": [[timer_id, [cron, ["start_clean", settings]]]], "need_retry": 1}
@@ -502,8 +504,40 @@ def test_a_schedule_saved_by_the_saros_20_app_is_listed_by_summary_and_detail(ct
     detail = _decode_reply(interceptor(DUID, _encode_request("get_timer_detail", summary.data, request_id=3)))
     ((listed_id, status, (listed_cron, (action, listed))),) = detail.data
     assert (listed_id, status, listed_cron, action) == (timer_id, "on", cron, "start_clean")
-    # clean_order_mode is not a setting the schedule store keeps.
-    assert listed == {key: value for key, value in settings.items() if key != "clean_order_mode"}
+    assert listed == settings
+
+
+def _save(ctx, timer_id, **settings):
+    timer_rpc.handle_timer_request(ctx, DUID, "set_timer", [[timer_id, ["0 9 * * *", ["start_clean", settings]]]])
+    return _job(ctx, timer_id)
+
+
+def _detail_settings(ctx, timer_id):
+    ((_, _, (_, (_, settings))),) = timer_rpc.handle_timer_request(ctx, DUID, "get_timer_detail", [timer_id])
+    return settings
+
+
+def test_an_edit_keeps_the_map_and_cleaning_order_it_does_not_mention(ctx):
+    _save(ctx, "a1", segments="16", map_index=1, seq_type=1, clean_order_mode=1)
+    _save(ctx, "a1", fan_power=104)
+    listed = _detail_settings(ctx, "a1")
+    assert (listed["map_index"], listed["seq_type"], listed["clean_order_mode"]) == (1, 1, 1)
+
+
+def test_a_whole_home_start_gets_the_map_saved_with_it(ctx):
+    job = _save(ctx, "a1", segments="0", map_index=1, seq_type=1, clean_order_mode=1)
+    (step,) = steps_for_job(job)
+    (command,) = commands_for_step(step)
+    assert (command.params[0]["segments"], command.params[0]["map_index"]) == ("0", 1)
+
+
+def test_changing_the_rooms_without_a_map_drops_the_old_map(ctx):
+    _save(ctx, "a1", segments="16", map_index=1)
+    job = _save(ctx, "a1", segments="0")
+    (step,) = steps_for_job(job)
+    (command,) = commands_for_step(step)
+    assert command.params[0]["map_index"] == -1
+    assert _detail_settings(ctx, "a1")["map_index"] == -1
 
 
 def test_get_timer_summary_adds_the_stores_ids_to_the_robots(ctx):
