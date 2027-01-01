@@ -4,7 +4,7 @@ name: fork-image
 on:
   push:
     branches:
-      - test/saros20-schedules
+      - test/saros20-schedules-v2
   workflow_dispatch:
 
 permissions:
@@ -65,7 +65,7 @@ jobs:
           pull: true
           push: true
           tags: |
-            ghcr.io/fabiocatalao/local_roborock_server:saros20-schedules
+            ghcr.io/fabiocatalao/local_roborock_server:saros20-schedules-v2
             ghcr.io/fabiocatalao/local_roborock_server:sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=https://github.com/fabiocatalao/local_roborock_server
